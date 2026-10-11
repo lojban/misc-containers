@@ -13,17 +13,14 @@ MAILFROM=spdrata@lojban.org
 
 25 */8 * * * <%= maindir %>/cron/cron-run-inside.sh logbot /src/check_logger.sh
 
-# Daily backups; 7 day retention
-11 11 * * * <%= maindir %>/self_backup.sh zh1785@zh1785.rsync.net '+day-\%w'
-
-# Weekly backups; 52 week retention
-12 12 * * * <%= maindir %>/self_backup.sh zh1785@zh1785.rsync.net '+week-\%W'
+# Daily backups; snapshots handled by rsync.net
+20 20 * * * <%= maindir %>/self_backup.sh zh1785@zh1785.rsync.net
 
 # Daily restore test
-14 14 * * * <%= maindir %>/self_restore_test.sh zh1785@zh1785.rsync.net webmaster@lojban.org
+21 21 * * * <%= maindir %>/self_restore_test.sh zh1785@zh1785.rsync.net webmaster@lojban.org
 
 # Regular mhonarc run; not all of these lists receive email anymore but whatever
-13 * * * * <%= maindir %>/cron/cron-run-inside.sh exim sudo -u exim /usr/local/bin/mhonarc_update.sh 3 lojban-beginners lojban-list bpfk lbck lojban-fr lojban-de lojban-es jbovlaste llg-members llg-board
+13 13 * * * <%= maindir %>/cron/cron-run-inside.sh exim sudo -u exim /usr/local/bin/mhonarc_update.sh 3 lojban-beginners lojban-list bpfk lbck lojban-fr lojban-de lojban-es jbovlaste llg-members llg-board
 
 # Weekly mhonarc run; not all of these lists receive email anymore but whatever
 9 9 * * 1 <%= maindir %>/cron/cron-run-inside.sh exim sudo -u exim /usr/local/bin/mhonarc_update.sh 90 lojban-beginners lojban-list bpfk lbck lojban-fr lojban-de lojban-es jbovlaste llg-members llg-board
@@ -35,8 +32,10 @@ MAILFROM=spdrata@lojban.org
 # I have no idea why, but the web instance keeps hanging
 12 */8 * * * systemctl --user restart web
 
-# Report on bad emails
-1 1 * * * <%= maindir %>/misc/check_mail_logs.sh <%= maindir %>/shared_data/exim_logs/main.log 2>&1 | mailx -s 'Daily bad mail check for lojban.org' rlpowell@digitalkingdom.org
+# Haven't actually been reading these
+#
+# # Report on bad emails
+# 1 1 * * * <%= maindir %>/misc/check_mail_logs.sh <%= maindir %>/shared_data/exim_logs/main.log 2>&1 | mailx -s 'Daily bad mail check for lojban.org' rlpowell@digitalkingdom.org
 
 # Make mail zip files
 2 2 * * * <%= maindir %>/misc/zip_maildirs.sh
