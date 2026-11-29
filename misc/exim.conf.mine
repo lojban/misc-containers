@@ -72,6 +72,12 @@ queue_only_load = 25
 # config seems to make it work?, no idea why
 hosts_proxy = 192.168.123.119
 
+# See the bounces
+dsn_from = Mail Delivery System <Mailer-Daemon@lojban.org>
+
+# the banner needs to match MX and stuff or things get sad
+smtp_active_hostname = mail.lojban.org
+
 ###   END LOCAL MODIFICATION
 
 
@@ -903,39 +909,17 @@ begin routers
 # NB: If you make significant changes here, you should also change
 # the DK exim
 
-# Send DK stuff directly and immediately; bypasses SRS (and, if we have it
-# configured, use of smtp2go)
+# Send DK stuff directly and immediately; bypasses SRS and smtp2go.
 digitalkingdom:
   driver = manualroute
-  domains = digitalkingdom.org : *.digitalkingdom.org
-  transport = remote_smtp
+  domains = digitalkingdom.org : *.digitalkingdom.org : teddyb.org : *.teddyb.org
+  transport = remote_smtp_local
   ignore_target_hosts = 0.0.0.0 : 127.0.0.0/8
-  route_data = mail.digitalkingdom.org
+  route_data = dk-mail-local-ip
 # if ipv6-enabled then instead use:
 # ignore_target_hosts = <; 0.0.0.0 ; 127.0.0.0/8 ; ::1
   no_more
 
-# Deliver with smtp2go per
-# https://www.smtp2go.com/setupguide/exim/
-smtp2go_router:
-  driver = manualroute
-  transport = smtp2go_relay
-  domains = ! +local_domains
-  # It's limited to specific domains; see
-  # code/environments/production/modules/email/manifests/exim.pp ;
-  # smtp2go won't allow mail through that's not *from* a known
-  # domain.
-  route_data = ${lookup{$sender_address_domain}lsearch*{/etc/exim/smtp2go_domains.txt}}
-
-# Handle *just* Robin's gmail address, as he often sends email that
-# gets routed through DK to other places
-smtp2go_router_special:
-  driver = manualroute
-  transport = smtp2go_relay
-  domains = ! +local_domains
-  senders = robinleepowell@gmail.com
-  route_data = mail.smtp2go.com
-  no_more
 ### END LOCAL MODIFICATION
 
 # This router can be used when you want to send all mail to a
@@ -957,6 +941,63 @@ smarthost:
 
 .else
 
+### BEGIN LOCAL MODIFICATION
+# Primary path: goes out via smtp2go instead of being delivered
+# directly, for TWO distinct cases (see route_data below):
+#
+#   (a) Mail whose envelope sender is already a domain verified in our
+#       smtp2go account (per /etc/exim/smtp2go_domains.txt) -- this is
+#       a plain, non-forwarded lojban.org send, so it goes out
+#       unchanged via smtp2go_relay.
+#
+#   (b) Mail being forwarded through a local alias to some other
+#       address -- detected the same way the transport choice below
+#       detects it: $local_part@$domain (the address actually being
+#       routed) differs from $original_local_part@$original_domain
+#       (the address this message originally arrived as). Forwards
+#       ALWAYS go via smtp2go too, regardless of what domain the
+#       original/external sender used, because the envelope sender is
+#       about to get SRS-rewritten onto whichever local domain the
+#       alias lived under (via smtp2go_srs_relay) -- so by the time it
+#       hits the wire it IS one of our domains, even though
+#       $sender_address_domain right now (before that rewrite happens,
+#       at delivery time, not routing time) is still whatever the
+#       original external sender was.
+#
+#       Getting this wrong -- gating smtp2go only on the pre-SRS
+#       sender -- means EVERY forwarded message misses smtp2go and
+#       goes out via the direct-send backup below, which has none of
+#       smtp2go's sending reputation and gets spam-rejected by places
+#       like GMail.
+#
+# Anything else (mail that is neither (a) nor (b) -- e.g. some script
+# on the box sending with some unrelated From: address, not via a
+# local alias) falls through to the restored stock "dnslookup" router
+# below, which delivers directly as a backup/catch-all -- still with
+# the same SRS option, just in case.
+#
+# See "Example usage" at
+# https://www.exim.org/exim-html-current/doc/html/spec_html/ch-dkim_spf_srs_and_dmarc.html
+# for the SRS bits, and https://www.smtp2go.com/setupguide/exim/ for
+# the smtp2go bits.
+smtp2go:
+  driver = manualroute
+  domains = ! +local_domains
+  # smtp2go won't allow mail through that's not *from* a known
+  # domain, EXCEPT for forwards, which always qualify (see comment
+  # above). Deliberately NOT a "no_more" router: if route_data expands
+  # empty (not a forward, and sender domain isn't in the lookup file),
+  # this router declines, which must fall through to the "dnslookup"
+  # backup router below rather than dead-ending as unrouteable.
+  route_data = ${if eq {$local_part@$domain} \
+                      {$original_local_part@$original_domain} \
+                   {${lookup{$sender_address_domain}lsearch*{/etc/exim/smtp2go_domains.txt}}} \
+                   {mail.smtp2go.com}}
+  transport = ${if eq {$local_part@$domain} \
+                      {$original_local_part@$original_domain} \
+                   {smtp2go_relay} {smtp2go_srs_relay}}
+### END LOCAL MODIFICATION
+
 # This router routes addresses that are not in local domains by doing a DNS
 # lookup on the domain name. The exclamation mark that appears in "domains = !
 # +local_domains" is a negating operator, that is, it can be read as "not". The
@@ -969,6 +1010,13 @@ smarthost:
 # local host inside the network stack. It is not 0.0.0.0/0, the default route.
 # If the DNS lookup fails, no further routers are tried because of the no_more
 # setting, and consequently the address is unrouteable.
+#
+### BEGIN LOCAL MODIFICATION
+# This is now a backup/catch-all: the "smtp2go" router above claims
+# everything sent from an already-verified sender domain, plus every
+# local-alias forward, and only mail that's neither of those falls
+# through to here for direct delivery.
+### END LOCAL MODIFICATION
 
 dnslookup:
   driver = dnslookup
@@ -1081,21 +1129,37 @@ system_aliases_again:
 begin transports
 
 ### BEGIN LOCAL MODIFICATION
-# Deliver everything with smtp2go per
-# https://www.smtp2go.com/setupguide/exim/
+# Deliver mail sent from a /etc/exim/smtp2go_domains.txt domain with
+# smtp2go per https://www.smtp2go.com/setupguide/exim/ ; used by the
+# "smtp2go" router for mail whose envelope sender is already
+# one of our verified domains.
 smtp2go_relay:
   driver = smtp
-  port = 2525
+  port = 587
   hosts_require_auth = $host_address
   hosts_require_tls = $host_address
   message_linelength_limit = 20000
-### END LOCAL MODIFICATION
+  helo_data = mail.lojban.org
+  # force mail to come from the VPS
+  interface = <; 10.1.1.2 ; fd00:1:1::2
 
-### BEGIN LOCAL MODIFICATION
-# SRS outbound support; this is the thing that hopefully allows forwarding to work in the modern email landscape.
+  # DKIM
+  dkim_domain = lojban.org
+  dkim_selector = 202111020436
+  dkim_private_key = /etc/exim/dkim.private
+  dkim_canon = relaxed
+
+# Same as smtp2go_relay, but for mail being forwarded through a local
+# alias to some other, non-local address, where the envelope sender
+# needs to be SRS-rewritten onto lojban.org first (see the "smtp2go"
+# router for why, and remote_smtp_local above for the non-smtp2go,
+# DK-only equivalent).
 # see "Example usage" at https://www.exim.org/exim-html-current/doc/html/spec_html/ch-dkim_spf_srs_and_dmarc.html
-remote_srs_smtp:
+smtp2go_srs_relay:
   driver = smtp
+  port = 587
+  hosts_require_auth = $host_address
+  hosts_require_tls = $host_address
   message_linelength_limit = 20000
   max_rcpt =            1
   headers_add = X-Forwarded-For: $reply_address
@@ -1103,6 +1167,36 @@ remote_srs_smtp:
   headers_add = Reply-To: $reply_address
   return_path =         ${srs_encode {SRS_SECRET} {$return_path} {$original_domain}}
   headers_rewrite = *@* "$return_path" f
+  helo_data = mail.lojban.org
+  # force mail to come from the VPS
+  interface = <; 10.1.1.2 ; fd00:1:1::2
+
+  # DKIM
+  dkim_domain = lojban.org
+  dkim_selector = 202111020436
+  dkim_private_key = /etc/exim/dkim.private
+  dkim_canon = relaxed
+###   END LOCAL MODIFICATION
+
+### BEGIN LOCAL MODIFICATION
+# SRS outbound support; this is the thing that hopefully allows forwarding to work in the modern email landscape.
+# see "Example usage" at https://www.exim.org/exim-html-current/doc/html/spec_html/ch-dkim_spf_srs_and_dmarc.html
+# Backup/catch-all path: used by the restored "dnslookup" router for
+# forwarded mail that isn't from @lojban.org (so didn't go via
+# smtp2go_srs_relay above).
+remote_srs_smtp:
+  driver = smtp
+  port = 587
+  message_linelength_limit = 20000
+  max_rcpt =            1
+  headers_add = X-Forwarded-For: $reply_address
+  headers_remove = Reply-To
+  headers_add = Reply-To: $reply_address
+  return_path =         ${srs_encode {SRS_SECRET} {$return_path} {$original_domain}}
+  headers_rewrite = *@* "$return_path" f
+  helo_data = mail.lojban.org
+  # force mail to come from the VPS
+  interface = <; 10.1.1.2 ; fd00:1:1::2
 
   # DKIM
   dkim_domain = lojban.org
@@ -1112,14 +1206,31 @@ remote_srs_smtp:
 ###   END LOCAL MODIFICATION
 
 # This transport is used for delivering messages over SMTP connections.
+# Backup/catch-all path: used by the restored "dnslookup" router for
+# mail that isn't from lojban.org (so didn't go via smtp2go_relay
+# above).
 
 remote_smtp:
   driver = smtp
+  port = 587
 .ifdef _HAVE_TLS_RESUME
   tls_resumption_hosts = *
 .endif
 ### BEGIN LOCAL MODIFICATION
-  # Docker hosts look bad for HELO
+  helo_data = mail.lojban.org
+  # force mail to come from the VPS
+  interface = <; 10.1.1.2 ; fd00:1:1::2
+
+  # DKIM
+  dkim_domain = lojban.org
+  dkim_selector = 202111020436
+  dkim_private_key = /etc/exim/dkim.private
+  dkim_canon = relaxed
+
+# Just for local (i.e. to DK) sending
+remote_smtp_local:
+  driver = smtp
+  hosts_avoid_tls = *
   helo_data = mail.lojban.org
 
   # DKIM
@@ -1163,6 +1274,7 @@ procmail:
 
 smarthost_smtp:
   driver = smtp
+  port = 587
 ### BEGIN LOCAL MODIFICATION
   # Docker hosts look bad for HELO
   helo_data = mail.lojban.org

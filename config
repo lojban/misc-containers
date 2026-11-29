@@ -28,14 +28,14 @@ web_port=20280
 # The DNS arg is because for some reason the slirp4netns entry in
 # resolv.conf, 10.0.2.3, doesn't work with this setup, no idea why.
 #
+pod_args="--dns=192.168.123.254,8.8.8.8 --uidmap 0:1:92 --uidmap 93:0:1 --uidmap 94:94:8192"
 no_userns="true"
-pod_args="--dns=192.168.123.254,8.8.8.8 -p $web_port:$web_port -p 20225:20225 -p 20265:20265 --uidmap 0:1:92 --uidmap 93:0:1 --uidmap 94:94:8192"
-# Apparently we need to present as jukni.lojban.org for DKIM or
-# DMARC?  I forgot to write down why at the time, but that seems to
-# by why we're doing this outbound_addr
-#
-# Note that the comma is required
-#
-pod_slirp4netns_extras=",outbound_addr=192.168.123.132"
-# Ignore erb files in the github backups
+# We need exim to listen on the VPS-relayed external IP (see puppet
+# and
+# https://robinleepowell.name/computing/sysadminning/static_ip_via_wireguard.html
+# for what that is) and getting slirp4netns to do it was just being
+# a pain in the ass, so we use host networking and exim's config to
+# listen on 10.1.1.2 / fd00:1:1::2
+use_host_networking="yes"
+# Ignore data files when looking for erb templates to manage
 template_find='-name shared_data -prune -o '
