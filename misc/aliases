@@ -134,17 +134,17 @@ jbovlaste-admin: /srv/lojban/plain/jbovlaste-admin/maildir/, webmaster@lojban.or
 # All the "special" boxes are independent because otherwise, due to
 # de-duplication, whoever got the mail first blocked it for everyone
 # else.
-president: /srv/lojban/plain/special-president/maildir/, comcaresvcs@gmail.com
+president: /srv/lojban/plain/special-president/maildir/, lojbab@lojban.org
 vice-president: vp@lojban.org
-vp: /srv/lojban/plain/special-vp/maildir/, lojbab@lojban.org
+vp: /srv/lojban/plain/special-vp/maildir/, noras@lojban.org
 secretary: /srv/lojban/plain/special-secretary/maildir/, shunpiker@gmail.com, rlpowell@digitalkingdom.org
 treasurer: /srv/lojban/plain/special-treasurer/maildir/, shunpiker@gmail.com, rlpowell@digitalkingdom.org
-fulfillment: /srv/lojban/plain/special-fulfillment/maildir/, lojbab@lojban.org
+fulfillment: /srv/lojban/plain/special-fulfillment/maildir/, lojbab@lojban.org, secretary@lojban.org
 
 #*******
 # lojban@ and friends
 #*******
-lojban: /srv/lojban/plain/special-lojban/maildir/, secretary@lojban.org, president@lojban.org, vp@lojban.org, noras@cox.net, comcaresvcs@gmail.com, lojbab@lojban.org
+lojban: /srv/lojban/plain/special-lojban/maildir/, secretary@lojban.org, president@lojban.org, vp@lojban.org
 # Mispelling
 lobjan: lojban@lojban.org
 
@@ -273,7 +273,7 @@ llg-members: :fail: This list has been shut down.  Bug postmaster@lojban.org if 
 
 # Aliases for 'llg-board' mailing list.
 llg-board-archive:  /srv/lojban/plain/llg-board/maildir/
-llg-board: /srv/lojban/plain/llg-board/maildir/, comcaresvcs@gmail.com, lojbab@lojban.org, shunpiker@gmail.com, rlpowell@digitalkingdom.org, gleki.is.my.name@gmail.com
+llg-board: /srv/lojban/plain/llg-board/maildir/, lojbab@lojban.org, shunpiker@gmail.com, comcaresvcs@gmail.com, phma@bezitopo.org, lynn.van.hauwe@gmail.com, me@int19h.org, rlpowell@digitalkingdom.org
 
 # Aliases for 'wikidiscuss' mailing list.
 wikidiscuss-archive:  :fail: This list is dead.  Bug postmaster@lojban.org if you think that's a mistake.
